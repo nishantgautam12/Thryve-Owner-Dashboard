@@ -1,0 +1,16 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { font-family: Inter, sans-serif; color: #292832; background: #F4F2F8; font-synthesis: none; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+.card { @apply rounded-xl border border-border bg-white shadow-card; }
+.btn-primary { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo px-4 text-sm font-semibold text-white hover:bg-darkindigo disabled:cursor-not-allowed disabled:opacity-50; }
+.btn-secondary { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-white px-4 text-sm font-semibold text-charcoal hover:bg-pale disabled:cursor-not-allowed disabled:opacity-50; }
+.input { @apply h-11 w-full rounded-lg border border-border bg-white px-3 text-sm outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/10; }
+.label { @apply mb-1.5 block text-sm font-semibold text-charcoal; }
+.status { @apply inline-flex rounded-full px-2.5 py-1 text-xs font-semibold; }

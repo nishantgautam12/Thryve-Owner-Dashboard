@@ -25,6 +25,28 @@ export function BarberWorkspace() {
 
   const showToast = (message, tone = 'success') => setToast({ message, tone })
 
+  const profileQuery = useQuery({
+    queryKey: ['barber-profile', salonId],
+    enabled: !!salonId,
+    refetchInterval: 10000,
+    queryFn: async () => unwrap(await api.get(`/salons/${salonId}/barber/profile`)).profile,
+  })
+
+  const summaryQuery = useQuery({
+    queryKey: ['barber-summary', salonId],
+    enabled: !!salonId,
+    refetchInterval: 15000,
+    queryFn: async () => unwrap(await api.get(`/salons/${salonId}/barber/summary`)).summary,
+  })
+
+  const completedQuery = useQuery({
+    queryKey: ['barber-completed', salonId],
+    enabled: !!salonId,
+    refetchInterval: 20000,
+    queryFn: async () =>
+      unwrap(await api.get(`/salons/${salonId}/visits`, { params: { status: 'COMPLETED', page: 1, pageSize: 20 } })).visits || [],
+  })
+
   const queueQuery = useQuery({
     queryKey: ['barber-queue', salonId],
     enabled: !!salonId,
@@ -46,11 +68,18 @@ export function BarberWorkspace() {
   })
 
   const visits = visitsQuery.data || []
+  const completedVisits = completedQuery.data || []
+  const barberProfile = profileQuery.data
+  const summary = summaryQuery.data
   const currentVisit = visits.find((v) => v.status === 'IN_PROGRESS') || visits.find((v) => v.status === 'ASSIGNED')
   const waitingVisits = visits.filter((v) => v.status === 'WAITING')
   const queue = queueQuery.data
+  const actualAvailability = barberProfile?.availability || summary?.availability || (currentVisit ? 'BUSY' : 'OFFLINE')
 
   const invalidateAll = () => {
+    qc.invalidateQueries({ queryKey: ['barber-profile', salonId] })
+    qc.invalidateQueries({ queryKey: ['barber-summary', salonId] })
+    qc.invalidateQueries({ queryKey: ['barber-completed', salonId] })
     qc.invalidateQueries({ queryKey: ['barber-queue', salonId] })
     qc.invalidateQueries({ queryKey: ['barber-visits', salonId] })
   }
@@ -126,14 +155,15 @@ export function BarberWorkspace() {
   return (
     <>
       <PageHeader
-        title="My Chair"
-        subtitle="Manage your availability, active customer, and upcoming queue"
+        title={barberProfile?.name ? `${barberProfile.name}'s Chair` : 'My Chair'}
+        subtitle="Manage your availability, active customer, daily earnings, and completed history"
         action={
           <>
+            <StatusBadge status={actualAvailability} />
             <button
               type="button"
               className="btn-secondary"
-              disabled={Boolean(currentVisit) || setAvailability.isPending}
+              disabled={Boolean(currentVisit) || actualAvailability === 'OFFLINE' || setAvailability.isPending}
               onClick={() => setAvailability.mutate('OFFLINE')}
               title={currentVisit ? 'Finish active customer first' : 'Go offline'}
             >
@@ -143,7 +173,7 @@ export function BarberWorkspace() {
             <button
               type="button"
               className="btn-success"
-              disabled={Boolean(currentVisit) || setAvailability.isPending}
+              disabled={Boolean(currentVisit) || actualAvailability === 'AVAILABLE' || setAvailability.isPending}
               onClick={() => setAvailability.mutate('AVAILABLE')}
               title={currentVisit ? 'Finish active customer first' : 'Go available'}
             >
@@ -158,10 +188,11 @@ export function BarberWorkspace() {
         }
       />
 
-      <div className="grid gap-3.5 sm:grid-cols-3">
-        <StatCard title="Waiting Queue" value={queue?.waitingCount ?? waitingVisits.length} hint="Customers waiting" icon={Users} tone="indigo" delay={1} />
-        <StatCard title="Active Chairs" value={queue?.activeCount ?? (currentVisit ? 1 : 0)} hint="Currently in service" icon={Clock3} tone="blue" delay={2} />
-        <StatCard title="Available Barbers" value={queue?.availableBarbers ?? 0} hint="Ready for assignment" icon={Scissors} tone="green" delay={3} />
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard title="Waiting Queue" value={summary?.waitingCount ?? queue?.waitingCount ?? waitingVisits.length} hint="Ready for next chair" icon={Users} tone="indigo" delay={1} />
+        <StatCard title="Completed Today" value={summary?.completedToday ?? 0} hint={`${summary?.skippedToday ?? 0} skipped today`} icon={CheckCircle2} tone="green" delay={2} />
+        <StatCard title="Today's Service Value" value={inr(summary?.completedServiceValueToday ?? 0)} hint="Not payment confirmation" icon={Clock3} tone="blue" delay={3} />
+        <StatCard title="Available Barbers" value={queue?.availableBarbers ?? 0} hint="Across the salon" icon={Scissors} tone="rose" delay={4} />
       </div>
 
       {/* Active Assigned Customer Card */}
@@ -290,6 +321,7 @@ export function BarberWorkspace() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-midnight">
+                      {v.customerName ? `${v.customerName} — ` : ''}
                       {(v.services || []).map((s) => s.name).join(', ') || 'Service visit'}
                     </p>
                     <p className="text-[11px] text-muted">
@@ -303,6 +335,43 @@ export function BarberWorkspace() {
           ) : (
             <div className="p-5">
               <EmptyState title="Queue is clear" text="New QR and walk-in customers will appear here automatically." />
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Completed Visit History */}
+      <section className="anim-fade-up anim-stagger-4 mt-5">
+        <div className="card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border/80 px-5 py-3.5">
+            <h2 className="font-heading text-base font-bold text-midnight">Recent Completed Visits</h2>
+            <span className="status bg-success/10 text-success">{completedVisits.length} records</span>
+          </div>
+          {completedVisits.length ? (
+            <div className="divide-y divide-border/70">
+              {completedVisits.map((v) => (
+                <div key={v.id} className="flex items-center gap-3.5 px-5 py-3.5 transition hover:bg-pale/50">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-success/10 font-heading text-xs font-extrabold text-success">
+                    #{v.tokenNumber}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-midnight">
+                      {v.customerName || 'Customer'}
+                    </p>
+                    <p className="truncate text-[11px] text-muted">
+                      {(v.services || []).map((s) => s.name).join(', ') || 'Service'} ·{' '}
+                      {v.completedAt ? new Date(v.completedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                    </p>
+                  </div>
+                  <span className="font-heading text-sm font-extrabold text-indigo tabular-nums">
+                    {inr(v.serviceTotal)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-5">
+              <EmptyState title="No completed visits yet" text="Visits you complete will appear here with customer names and service values." />
             </div>
           )}
         </div>

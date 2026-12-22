@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
-  Bell, CalendarClock, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight,
+  CalendarClock, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight,
   CircleUserRound, LayoutDashboard, LogOut, Menu, Scissors, Settings,
   Sparkles, Store, UserRoundCog, Users, X,
 } from 'lucide-react'
 import { useAuth } from '../AuthContext'
+import { NotificationBell } from './NotificationBell'
 
 const ownerLinks = [
   { to: '/owner', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -135,15 +136,7 @@ export function Layout({ children, role = 'OWNER' }) {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
-            {role === 'OWNER' && (
-              <NavLink
-                to="/owner/notifications"
-                className="relative grid h-9 w-9 place-items-center rounded-xl border border-border/80 bg-white text-muted transition hover:bg-pale hover:text-midnight"
-              >
-                <Bell size={17} />
-                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-error" />
-              </NavLink>
-            )}
+            <NotificationBell />
             <div className="relative">
               <button
                 type="button"

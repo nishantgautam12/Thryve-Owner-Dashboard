@@ -4,6 +4,7 @@ const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/
 
 export const api = axios.create({
   baseURL,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 })
 
@@ -24,26 +25,25 @@ api.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    const refreshToken = localStorage.getItem('thryve_refresh_token')
-    if (!refreshToken) {
-      localStorage.removeItem('thryve_access_token')
-      localStorage.removeItem('thryve_refresh_token')
-      localStorage.removeItem('thryve_session')
-      window.dispatchEvent(new Event('thryve:session-expired'))
-      return Promise.reject(error)
-    }
-
     config._retry = true
     try {
       if (!refreshRequest) {
-        refreshRequest = axios.post(`${baseURL.replace(/\/+$/, '')}/auth/refresh`, { refreshToken })
+        const legacyRefresh = localStorage.getItem('thryve_refresh_token')
+        refreshRequest = axios
+          .post(
+            `${baseURL.replace(/\/+$/, '')}/auth/refresh`,
+            legacyRefresh ? { refreshToken: legacyRefresh } : {},
+            { withCredentials: true },
+          )
           .then((response) => {
             const tokens = response.data?.data ?? response.data
             localStorage.setItem('thryve_access_token', tokens.accessToken)
-            localStorage.setItem('thryve_refresh_token', tokens.refreshToken)
+            localStorage.removeItem('thryve_refresh_token')
             return tokens
           })
-          .finally(() => { refreshRequest = undefined })
+          .finally(() => {
+            refreshRequest = undefined
+          })
       }
       const tokens = await refreshRequest
       config.headers.Authorization = `Bearer ${tokens.accessToken}`

@@ -12,13 +12,17 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const expireSession = () => setSession(null)
     window.addEventListener('thryve:session-expired', expireSession)
-    const token = localStorage.getItem('thryve_access_token')
-    if (!token) { setLoading(false); return () => window.removeEventListener('thryve:session-expired', expireSession) }
-    api.get('/auth/me').then((response) => {
-      const data = unwrap(response)
-      setSession(data)
-      localStorage.setItem('thryve_session', JSON.stringify(data))
-    }).catch(() => setSession(null)).finally(() => setLoading(false))
+    api.get('/auth/me')
+      .then((response) => {
+        const data = unwrap(response)
+        setSession(data)
+        localStorage.setItem('thryve_session', JSON.stringify(data))
+      })
+      .catch(() => {
+        setSession(null)
+        localStorage.removeItem('thryve_session')
+      })
+      .finally(() => setLoading(false))
     return () => window.removeEventListener('thryve:session-expired', expireSession)
   }, [])
 
@@ -26,7 +30,7 @@ export function AuthProvider({ children }) {
     const response = await api.post('/auth/login', { email, password })
     const tokens = unwrap(response)
     localStorage.setItem('thryve_access_token', tokens.accessToken)
-    localStorage.setItem('thryve_refresh_token', tokens.refreshToken)
+    localStorage.removeItem('thryve_refresh_token')
     const me = await api.get('/auth/me')
     const data = unwrap(me)
     setSession(data)

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   CalendarClock, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight,
-  CircleUserRound, LayoutDashboard, LogOut, Menu, Scissors, Settings,
+  CircleUserRound, Clock3, LayoutDashboard, LogOut, Menu, QrCode, Scissors, Settings,
   Sparkles, Store, UserRoundCog, Users, X,
 } from 'lucide-react'
 import { useAuth } from '../AuthContext'
@@ -15,7 +15,9 @@ const ownerLinks = [
   { to: '/owner/staff', label: 'Staff & Chairs', icon: Users },
   { to: '/owner/services', label: 'Services', icon: Scissors },
   { to: '/owner/reports', label: 'Analytics', icon: ChartNoAxesCombined },
-  { to: '/owner/salon', label: 'Salon Profile', icon: Store },
+  { to: '/owner/salon', label: 'Salon Profile', icon: Store, end: true },
+  { to: '/owner/salon/hours', label: 'Opening Hours', icon: Clock3 },
+  { to: '/owner/salon/qr', label: 'Salon QR', icon: QrCode },
   { to: '/owner/settings', label: 'Settings', icon: Settings },
 ]
 

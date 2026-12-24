@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import {
-  ArrowRight, CalendarClock, Check, CircleDollarSign, Clock3, Copy,
-  Plus, Scissors, Search, SkipForward, Sparkles, Store, TrendingUp,
-  UserPlus, Users,
+  ArrowRight, CalendarClock, Check, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, Copy,
+  Download, ExternalLink, ImagePlus, Plus, Printer, QrCode, Scissors, Search, SkipForward,
+  Sparkles, Store, Trash2, TrendingUp, UserPlus, Users,
 } from 'lucide-react'
 import { api, unwrap } from './api'
 import { useAuth } from './AuthContext'
@@ -15,6 +15,7 @@ import { Layout, PageHeader } from './components/Layout'
 import { EmptyState, Modal, Skeleton, StatCard, StatusBadge, Toast } from './components/ui'
 import { BarberWorkspace } from './pages/BarberWorkspace'
 import { ImageUploader } from './components/ImageUploader'
+import { uploadSalonImage } from './lib/media'
 
 const inr = (v) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v || 0)
@@ -282,6 +283,10 @@ function OwnerOverview() {
             <Link to="/owner/queue" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20">
               Live Queue
               <ArrowRight size={15} />
+            </Link>
+            <Link to="/owner/salon/qr" className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20">
+              <QrCode size={15} />
+              Salon QR
             </Link>
           </div>
         </div>
@@ -1354,129 +1359,707 @@ function ReportsPage() {
   )
 }
 
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+
+function buildHoursState(operatingHours) {
+  return Object.fromEntries(
+    WEEKDAYS.map((day) => [
+      day,
+      {
+        open: operatingHours?.[day]?.open || '09:30',
+        close: operatingHours?.[day]?.close || '20:30',
+        closed: operatingHours?.[day]?.closed ?? false,
+      },
+    ]),
+  )
+}
+
+function formatClock12(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value || '')
+  if (!m) return value || ''
+  const h = Number(m[1])
+  const suffix = h >= 12 ? 'PM' : 'AM'
+  return `${h % 12 || 12}:${m[2]} ${suffix}`
+}
+
 function SalonPage({ tab = 'profile' }) {
   const salonId = useSalonId()
+  const navigate = useNavigate()
   const qc = useQueryClient()
+  const galleryInputRef = useRef(null)
   const [form, setForm] = useState(null)
+  const [hoursDraft, setHoursDraft] = useState(null)
+  const [galleryUploading, setGalleryUploading] = useState(false)
   const [toast, setToast] = useState(null)
-  const q = useQuery({ queryKey: ['salon', salonId], enabled: !!salonId, queryFn: async () => unwrap(await api.get(`/salons/${salonId}`)).salon })
+
+  const q = useQuery({
+    queryKey: ['salon', salonId],
+    enabled: !!salonId,
+    queryFn: async () => unwrap(await api.get(`/salons/${salonId}`)).salon,
+  })
+
+  const qrQuery = useQuery({
+    queryKey: ['salon-qr', salonId],
+    enabled: !!salonId,
+    queryFn: async () => unwrap(await api.get(`/salons/${salonId}/qr`)).qr,
+  })
+
+  const salon = q.data
+  const qr = qrQuery.data
+
+  useEffect(() => {
+    if (salon) {
+      setHoursDraft(buildHoursState(salon.operatingHours))
+    }
+  }, [salon])
+
+  const invalidateSalon = () => {
+    qc.invalidateQueries({ queryKey: ['salon', salonId] })
+    qc.invalidateQueries({ queryKey: ['owner-salon', salonId] })
+  }
+
   const mutation = useMutation({
-    mutationFn: () => api.patch(`/salons/${salonId}`, tab === 'hours' ? { operatingHours: form.operatingHours } : omitBlank(form)),
+    mutationFn: (payload) => api.patch(`/salons/${salonId}`, payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['salon', salonId] })
-      qc.invalidateQueries({ queryKey: ['owner-salon', salonId] })
+      invalidateSalon()
       setForm(null)
       setToast({ message: 'Salon settings updated!', tone: 'success' })
     },
     onError: (e) => setToast({ message: e.response?.data?.error?.message || 'Unable to update settings.', tone: 'error' }),
   })
-  const salon = q.data
-  const edit = () =>
+
+  const galleryMutation = useMutation({
+    mutationFn: (galleryImages) => api.patch(`/salons/${salonId}`, { galleryImages }),
+    onSuccess: () => {
+      invalidateSalon()
+      setToast({ message: 'Salon gallery updated!', tone: 'success' })
+    },
+    onError: (e) => setToast({ message: e.response?.data?.error?.message || 'Unable to update gallery.', tone: 'error' }),
+  })
+
+  const editProfile = () => {
     setForm({
       name: salon?.name || '',
+      description: salon?.description || '',
       timezone: salon?.timezone || 'Asia/Kolkata',
       contactEmail: salon?.contactEmail || '',
       phone: salon?.phone || '',
+      address: {
+        line1: salon?.address?.line1 || '',
+        line2: salon?.address?.line2 || '',
+        city: salon?.address?.city || '',
+        state: salon?.address?.state || '',
+        postalCode: salon?.address?.postalCode || '',
+      },
       logoUrl: salon?.logoUrl || '',
       logoPublicId: salon?.logoPublicId || '',
       coverImageUrl: salon?.coverImageUrl || '',
       coverImagePublicId: salon?.coverImagePublicId || '',
       queueIntakeEnabled: !!salon?.queueIntakeEnabled,
-      operatingHours: Object.fromEntries(
-        ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day) => [
-          day,
-          {
-            open: salon?.operatingHours?.[day]?.open || '09:00',
-            close: salon?.operatingHours?.[day]?.close || '20:00',
-            closed: salon?.operatingHours?.[day]?.closed ?? false,
-          },
-        ]),
-      ),
     })
+  }
+
+  const saveProfile = () => {
+    const cleanAddress = omitBlank(form.address || {})
+    const payload = {
+      ...omitBlank({
+        name: form.name,
+        description: form.description,
+        timezone: form.timezone,
+        contactEmail: form.contactEmail,
+        phone: form.phone,
+      }),
+      logoUrl: form.logoUrl || '',
+      logoPublicId: form.logoPublicId || '',
+      coverImageUrl: form.coverImageUrl || '',
+      coverImagePublicId: form.coverImagePublicId || '',
+      queueIntakeEnabled: !!form.queueIntakeEnabled,
+      ...(Object.keys(cleanAddress).length ? { address: cleanAddress } : {}),
+    }
+    mutation.mutate(payload)
+  }
+
+  const handleGalleryUpload = async (fileList) => {
+    const files = Array.from(fileList || []).filter(Boolean)
+    if (!files.length || !salonId) return
+    const current = [...(salon?.galleryImages || [])]
+    if (current.length + files.length > 12) {
+      setToast({ message: 'You can upload up to 12 gallery photos.', tone: 'error' })
+      return
+    }
+    setGalleryUploading(true)
+    try {
+      const uploaded = []
+      for (const file of files) {
+        const res = await uploadSalonImage({
+          salonId,
+          resourceType: 'salon-gallery',
+          file,
+        })
+        uploaded.push({ url: res.url, publicId: res.publicId })
+      }
+      await galleryMutation.mutateAsync([...current, ...uploaded])
+    } catch (err) {
+      setToast({ message: err?.message || 'Unable to upload salon image.', tone: 'error' })
+    } finally {
+      setGalleryUploading(false)
+      if (galleryInputRef.current) galleryInputRef.current.value = ''
+    }
+  }
+
+  const moveGalleryItem = (index, delta) => {
+    const list = [...(salon?.galleryImages || [])]
+    const target = index + delta
+    if (target < 0 || target >= list.length) return
+    const [item] = list.splice(index, 1)
+    list.splice(target, 0, item)
+    galleryMutation.mutate(list)
+  }
+
+  const removeGalleryItem = (index) => {
+    const list = [...(salon?.galleryImages || [])]
+    list.splice(index, 1)
+    galleryMutation.mutate(list)
+  }
+
+  const printQrPoster = () => {
+    if (!qr?.qrImageDataUrl) return
+    const win = window.open('', '_blank', 'width=560,height=720')
+    if (!win) return
+    const safeName = (salon?.name || 'Thryve Salon').replace(/[<>&"]/g, '')
+    const safeUrl = (qr.customerEntryUrl || '').replace(/[<>&"]/g, '')
+    win.document.write(`<!doctype html><html><head><title>${safeName} QR</title>
+      <style>body{font-family:system-ui,sans-serif;text-align:center;padding:48px 24px;color:#161918}
+      img{width:280px;height:280px;border:1px solid #ddd;border-radius:16px;padding:12px}
+      h1{font-size:28px;margin:0 0 8px}p{color:#4c524e;margin:6px 0 24px}small{display:block;margin-top:20px;color:#767c78;word-break:break-all}</style>
+      </head><body><h1>${safeName}</h1><p>Scan to browse services &amp; join our live queue</p>
+      <img src="${qr.qrImageDataUrl}" alt="Salon QR" /><small>${safeUrl}</small>
+      <script>window.onload=function(){window.print();}</script></body></html>`)
+    win.document.close()
+  }
+
+  const gallery = salon?.galleryImages || []
+  const configuredHoursCount = Object.keys(salon?.operatingHours || {}).length
+  const subTabs = [
+    { key: 'profile', label: 'Profile & Gallery', to: '/owner/salon' },
+    { key: 'hours', label: 'Opening Hours', to: '/owner/salon/hours' },
+    { key: 'qr', label: 'Salon QR', to: '/owner/salon/qr' },
+    { key: 'queue', label: 'Queue Settings', to: '/owner/salon/queue' },
+  ]
 
   return (
     <>
       <PageHeader
-        title={tab === 'hours' ? 'Operating Hours' : tab === 'queue' ? 'Queue Settings' : 'Salon Profile'}
-        subtitle="Manage your salon identity, hours, and queue intake"
-        action={<button type="button" className="btn-primary" onClick={edit}>Edit settings</button>}
+        title={
+          tab === 'hours'
+            ? 'Opening Hours'
+            : tab === 'qr'
+              ? 'Salon QR Code'
+              : tab === 'queue'
+                ? 'Queue Settings'
+                : 'Salon Profile & Gallery'
+        }
+        subtitle="Manage your salon photos, opening hours, check-in QR, and queue intake"
+        action={
+          tab === 'profile' ? (
+            <button type="button" className="btn-primary" onClick={editProfile}>
+              Edit profile &amp; cover
+            </button>
+          ) : null
+        }
       />
-      {form && (
-        <Modal title="Update Salon Settings" onClose={() => setForm(null)}>
-          {tab === 'hours' ? (
-            <div className="divide-y divide-border/70">
-              {Object.entries(form.operatingHours).map(([day, hours]) => (
-                <div key={day} className="grid items-center gap-2 py-2.5 sm:grid-cols-[100px_1fr_1fr_auto]">
-                  <span className="text-sm font-bold capitalize">{day}</span>
-                  <input className="input" type="time" value={hours.open} disabled={hours.closed} onChange={(e) => setForm({ ...form, operatingHours: { ...form.operatingHours, [day]: { ...hours, open: e.target.value } } })} />
-                  <input className="input" type="time" value={hours.close} disabled={hours.closed} onChange={(e) => setForm({ ...form, operatingHours: { ...form.operatingHours, [day]: { ...hours, close: e.target.value } } })} />
-                  <label className="flex items-center gap-2 text-xs font-semibold">
-                    <input type="checkbox" checked={hours.closed} onChange={(e) => setForm({ ...form, operatingHours: { ...form.operatingHours, [day]: { ...hours, closed: e.target.checked } } })} />
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        {subTabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => navigate(t.to)}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === t.key
+                ? 'bg-indigo text-white shadow-sm'
+                : 'border border-border bg-white text-charcoal hover:bg-pale'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'hours' && hoursDraft && (
+        <div className="card anim-fade-up p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-base font-extrabold text-midnight">Weekly Operating Hours</h2>
+              <p className="text-xs text-muted">
+                Shown on your customer PWA landing page and used for automatic open/closed queue status.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary h-9 px-3 text-xs"
+              onClick={() => {
+                const mon = hoursDraft.monday
+                setHoursDraft((prev) => ({
+                  ...prev,
+                  tuesday: { ...mon },
+                  wednesday: { ...mon },
+                  thursday: { ...mon },
+                  friday: { ...mon },
+                  saturday: { ...mon },
+                }))
+              }}
+            >
+              Copy Monday to Mon–Sat
+            </button>
+          </div>
+          <div className="divide-y divide-border/70">
+            {WEEKDAYS.map((day) => {
+              const hours = hoursDraft[day]
+              return (
+                <div key={day} className="grid items-center gap-3 py-3 sm:grid-cols-[120px_1fr_1fr_auto]">
+                  <span className="text-sm font-bold capitalize text-midnight">{day}</span>
+                  <input
+                    className="input"
+                    type="time"
+                    value={hours.open}
+                    disabled={hours.closed}
+                    onChange={(e) =>
+                      setHoursDraft({
+                        ...hoursDraft,
+                        [day]: { ...hours, open: e.target.value },
+                      })
+                    }
+                  />
+                  <input
+                    className="input"
+                    type="time"
+                    value={hours.close}
+                    disabled={hours.closed}
+                    onChange={(e) =>
+                      setHoursDraft({
+                        ...hoursDraft,
+                        [day]: { ...hours, close: e.target.value },
+                      })
+                    }
+                  />
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-charcoal">
+                    <input
+                      type="checkbox"
+                      checked={hours.closed}
+                      onChange={(e) =>
+                        setHoursDraft({
+                          ...hoursDraft,
+                          [day]: { ...hours, closed: e.target.checked },
+                        })
+                      }
+                    />
                     Closed
                   </label>
                 </div>
-              ))}
+              )
+            })}
+          </div>
+          <div className="mt-5 flex justify-end">
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={mutation.isPending}
+              onClick={() => mutation.mutate({ operatingHours: hoursDraft })}
+            >
+              {mutation.isPending ? 'Saving…' : 'Save Operating Hours'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'qr' && (
+        <div className="card anim-fade-up p-6">
+          <div className="grid items-center gap-6 md:grid-cols-[260px_1fr]">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-pale/60 p-5 text-center">
+              {qrQuery.isLoading ? (
+                <div className="h-52 w-52 animate-pulse rounded-xl bg-cloud" />
+              ) : qr?.qrImageDataUrl ? (
+                <img
+                  src={qr.qrImageDataUrl}
+                  alt={`${salon?.name || 'Salon'} QR code`}
+                  className="h-52 w-52 rounded-xl bg-white p-2 shadow-sm"
+                />
+              ) : (
+                <EmptyState title="QR unavailable" text="Unable to load your salon QR code right now." />
+              )}
             </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="md:col-span-2 grid gap-3 md:grid-cols-2">
-                  <ImageUploader
-                    salonId={salonId}
-                    resourceType="salon-logo"
-                    value={form.logoUrl}
-                    aspect="aspect-square"
-                    label="Salon logo"
-                    onChange={(url, publicId) => setForm((current) => ({ ...current, logoUrl: url, logoPublicId: publicId }))}
+            <div className="space-y-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo">Customer Check-in QR</p>
+                <h2 className="mt-1 font-heading text-xl font-extrabold text-midnight">{salon?.name || 'Your Salon'}</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Print and place this QR code at your reception desk or mirror stations. Customers scan it to see your salon landing page, services, wait times, and join the queue.
+                </p>
+              </div>
+              {qr?.customerEntryUrl && (
+                <div className="rounded-xl border border-border bg-pale/50 p-3">
+                  <p className="text-[11px] font-semibold uppercase text-muted">Customer Link</p>
+                  <code className="mt-1 block break-all text-xs font-medium text-midnight">
+                    {qr.customerEntryUrl}
+                  </code>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2.5">
+                {qr?.customerEntryUrl && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(qr.customerEntryUrl)
+                        setToast({ message: 'Customer check-in link copied!', tone: 'success' })
+                      }}
+                    >
+                      <Copy size={15} />
+                      Copy Link
+                    </button>
+                    <a
+                      href={qr.customerEntryUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-secondary"
+                    >
+                      <ExternalLink size={15} />
+                      Open Customer Page
+                    </a>
+                  </>
+                )}
+                {qr?.qrImageDataUrl && (
+                  <>
+                    <a
+                      href={qr.qrImageDataUrl}
+                      download={`${salon?.slug || 'salon'}-qr.png`}
+                      className="btn-secondary"
+                    >
+                      <Download size={15} />
+                      Download PNG
+                    </a>
+                    <button type="button" className="btn-secondary" onClick={printQrPoster}>
+                      <Printer size={15} />
+                      Print Poster
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'queue' && (
+        <div className="card anim-fade-up p-5">
+          <h2 className="font-heading text-base font-extrabold text-midnight">Live Queue Intake</h2>
+          <p className="mt-1 text-xs text-muted">
+            Pause or resume public QR queue bookings without changing your opening hours.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-pale/40 p-4">
+            <div>
+              <p className="text-sm font-bold text-midnight">
+                {salon?.queueIntakeEnabled ? 'Accepting walk-in & QR bookings' : 'Queue intake is paused'}
+              </p>
+              <p className="text-xs text-muted">
+                {salon?.queueIntakeEnabled
+                  ? 'Customers can join the queue whenever a barber is active during opening hours.'
+                  : 'Customers will see "Queue paused" on your landing page.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={salon?.queueIntakeEnabled ? 'btn-secondary' : 'btn-primary'}
+              disabled={mutation.isPending}
+              onClick={() => mutation.mutate({ queueIntakeEnabled: !salon?.queueIntakeEnabled })}
+            >
+              {salon?.queueIntakeEnabled ? 'Pause Queue Intake' : 'Resume Queue Intake'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'profile' && (
+        <div className="space-y-4">
+          <div className="card anim-fade-up overflow-hidden">
+            <div
+              className="relative h-44 bg-midnight bg-cover bg-center"
+              style={{
+                backgroundImage: salon?.coverImageUrl
+                  ? `linear-gradient(90deg, rgba(39,36,58,0.82), rgba(39,36,58,0.2)), url('${salon.coverImageUrl}')`
+                  : undefined,
+              }}
+            >
+              <div className="flex h-full items-end justify-between p-5 text-white">
+                <div className="flex items-center gap-3.5">
+                  {salon?.logoUrl ? (
+                    <img src={salon.logoUrl} alt="" className="h-14 w-14 rounded-2xl border border-white/25 object-cover bg-white" />
+                  ) : (
+                    <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white/15 font-heading text-lg font-extrabold">
+                      {salon?.name?.[0] || 'T'}
+                    </div>
+                  )}
+                  <div>
+                    <h2 className="font-heading text-xl font-extrabold">{salon?.name || 'Thryve Salon'}</h2>
+                    <p className="text-xs text-white/80">
+                      {[salon?.address?.line1, salon?.address?.city, salon?.address?.state].filter(Boolean).join(', ') || 'Add your salon address'}
+                    </p>
+                  </div>
+                </div>
+                <StatusBadge status={salon?.status} />
+              </div>
+            </div>
+            <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+              <div><p className="text-[11px] uppercase text-muted">Phone</p><p className="mt-1 text-sm font-bold">{salon?.phone || 'Not set'}</p></div>
+              <div><p className="text-[11px] uppercase text-muted">Email</p><p className="mt-1 text-sm font-bold truncate">{salon?.contactEmail || 'Not set'}</p></div>
+              <div><p className="text-[11px] uppercase text-muted">Opening Hours</p><p className="mt-1 text-sm font-bold">{configuredHoursCount ? `${configuredHoursCount} days set` : 'Not configured'}</p></div>
+              <div><p className="text-[11px] uppercase text-muted">Queue intake</p><p className="mt-1 text-sm font-bold">{salon?.queueIntakeEnabled ? 'Enabled' : 'Paused'}</p></div>
+            </div>
+          </div>
+
+          {/* Salon Gallery Photos for Customer PWA 3D Deck */}
+          <div className="card anim-fade-up p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-base font-extrabold text-midnight">Salon Gallery Photos (3D Landing Deck)</h2>
+                <p className="text-xs text-muted">
+                  Upload interior, chair, and studio photos. These appear in the interactive 3D sliding deck on your customer landing page.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={galleryUploading || galleryMutation.isPending || gallery.length >= 12}
+                onClick={() => galleryInputRef.current?.click()}
+              >
+                <ImagePlus size={16} />
+                {galleryUploading ? 'Uploading…' : `Add Photos (${gallery.length}/12)`}
+              </button>
+              <input
+                ref={galleryInputRef}
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                className="hidden"
+                onChange={(e) => void handleGalleryUpload(e.target.files)}
+              />
+            </div>
+
+            {gallery.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                {gallery.map((img, idx) => (
+                  <div key={`${img.publicId}-${idx}`} className="group relative overflow-hidden rounded-xl border border-border bg-pale">
+                    <img src={img.url} alt={`Salon gallery ${idx + 1}`} className="aspect-[4/3] w-full object-cover" />
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/75 via-black/35 to-transparent p-2">
+                      <span className="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur">
+                        Slide {idx + 1}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            title="Move left"
+                            onClick={() => moveGalleryItem(idx, -1)}
+                            className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-midnight shadow"
+                          >
+                            <ChevronLeft size={14} />
+                          </button>
+                        )}
+                        {idx < gallery.length - 1 && (
+                          <button
+                            type="button"
+                            title="Move right"
+                            onClick={() => moveGalleryItem(idx, 1)}
+                            className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-midnight shadow"
+                          >
+                            <ChevronRight size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          title="Remove photo"
+                          onClick={() => removeGalleryItem(idx)}
+                          className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-error shadow"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                className="grid w-full place-items-center rounded-2xl border border-dashed border-lavender bg-pale/60 py-10 text-center transition hover:bg-pale"
+              >
+                <div>
+                  <ImagePlus className="mx-auto text-indigo" size={28} />
+                  <p className="mt-2 text-sm font-bold text-midnight">Upload your first salon photos</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Select multiple photos (JPEG, PNG, WebP, AVIF · max 5 MB each)
+                  </p>
+                </div>
+              </button>
+            )}
+          </div>
+
+          {/* Quick Snapshots: Opening Hours + Salon QR */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="card anim-fade-up p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="font-heading text-base font-extrabold text-midnight">Opening Hours</h2>
+                  <p className="text-xs text-muted">Weekly schedule shown to customers</p>
+                </div>
+                <button type="button" className="btn-secondary h-9 px-3 text-xs" onClick={() => navigate('/owner/salon/hours')}>
+                  Edit Hours
+                </button>
+              </div>
+              {configuredHoursCount > 0 ? (
+                <div className="divide-y divide-border/60 text-xs">
+                  {WEEKDAYS.map((day) => {
+                    const p = salon.operatingHours[day]
+                    return (
+                      <div key={day} className="flex items-center justify-between py-2">
+                        <span className="font-semibold capitalize text-midnight">{day}</span>
+                        <span className="text-muted">
+                          {!p ? 'Not set' : p.closed ? 'Closed' : `${formatClock12(p.open)} – ${formatClock12(p.close)}`}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <EmptyState
+                  title="Hours not listed yet"
+                  text="Set your weekly opening and closing times so customers know when walk-ins are open."
+                />
+              )}
+            </div>
+
+            <div className="card anim-fade-up p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="font-heading text-base font-extrabold text-midnight">Salon Check-in QR</h2>
+                  <p className="text-xs text-muted">Scan or share your public queue link</p>
+                </div>
+                <button type="button" className="btn-secondary h-9 px-3 text-xs" onClick={() => navigate('/owner/salon/qr')}>
+                  Full QR &amp; Print
+                </button>
+              </div>
+              {qr?.qrImageDataUrl ? (
+                <div className="flex flex-col items-center gap-4 sm:flex-row">
+                  <img
+                    src={qr.qrImageDataUrl}
+                    alt="Salon QR"
+                    className="h-32 w-32 shrink-0 rounded-xl border border-border bg-white p-1.5"
                   />
-                  <ImageUploader
-                    salonId={salonId}
-                    resourceType="salon-cover"
-                    value={form.coverImageUrl}
-                    label="Cover image"
-                    onChange={(url, publicId) => setForm((current) => ({ ...current, coverImageUrl: url, coverImagePublicId: publicId }))}
-                  />
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <code className="block truncate rounded-lg bg-pale px-2.5 py-1.5 text-[11px] text-midnight">
+                      {qr.customerEntryUrl}
+                    </code>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="btn-secondary h-8 px-3 text-xs"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(qr.customerEntryUrl)
+                          setToast({ message: 'Customer check-in link copied!', tone: 'success' })
+                        }}
+                      >
+                        <Copy size={13} />
+                        Copy Link
+                      </button>
+                      <a
+                        href={qr.qrImageDataUrl}
+                        download={`${salon?.slug || 'salon'}-qr.png`}
+                        className="btn-secondary h-8 px-3 text-xs"
+                      >
+                        <Download size={13} />
+                        Download
+                      </a>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="label">Salon name</label>
-                  <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                </div>
-                <div>
-                  <label className="label">Timezone</label>
-                  <input className="input" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
-                </div>
-                <div>
-                  <label className="label">Contact email</label>
-                  <input className="input" type="email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} />
-                </div>
-                <div>
-                  <label className="label">Phone</label>
-                  <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              ) : (
+                <EmptyState title="QR loading…" text="Your salon QR will appear here momentarily." />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {form && (
+        <Modal title="Update Salon Profile" onClose={() => setForm(null)}>
+          <div className="space-y-3">
+            <div className="grid gap-3 md:grid-cols-2">
+              <ImageUploader
+                salonId={salonId}
+                resourceType="salon-logo"
+                value={form.logoUrl}
+                aspect="aspect-square"
+                label="Salon logo"
+                onChange={(url, publicId) => setForm((current) => ({ ...current, logoUrl: url, logoPublicId: publicId }))}
+              />
+              <ImageUploader
+                salonId={salonId}
+                resourceType="salon-cover"
+                value={form.coverImageUrl}
+                label="Primary cover image"
+                onChange={(url, publicId) => setForm((current) => ({ ...current, coverImageUrl: url, coverImagePublicId: publicId }))}
+              />
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <label className="label">Salon name</label>
+                <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </div>
+              <div className="md:col-span-2">
+                <label className="label">Description (tagline)</label>
+                <textarea className="input h-16 py-2" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Tell walk-in customers about your studio" />
+              </div>
+              <div>
+                <label className="label">Phone</label>
+                <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Contact email</label>
+                <input className="input" type="email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} />
+              </div>
+              <div className="md:col-span-2">
+                <label className="label">Street Address</label>
+                <input className="input" value={form.address?.line1 || ''} onChange={(e) => setForm({ ...form, address: { ...form.address, line1: e.target.value } })} placeholder="14 Prithviraj Road" />
+              </div>
+              <div>
+                <label className="label">City</label>
+                <input className="input" value={form.address?.city || ''} onChange={(e) => setForm({ ...form, address: { ...form.address, city: e.target.value } })} />
+              </div>
+              <div>
+                <label className="label">State / PIN</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input className="input" placeholder="State" value={form.address?.state || ''} onChange={(e) => setForm({ ...form, address: { ...form.address, state: e.target.value } })} />
+                  <input className="input" placeholder="PIN" value={form.address?.postalCode || ''} onChange={(e) => setForm({ ...form, address: { ...form.address, postalCode: e.target.value } })} />
                 </div>
               </div>
-              <label className="flex items-center gap-2.5 pt-2 text-sm font-semibold text-midnight">
+              <div>
+                <label className="label">Timezone</label>
+                <input className="input" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
+              </div>
+              <label className="flex items-center gap-2.5 self-end pb-2 text-sm font-semibold text-midnight">
                 <input type="checkbox" checked={!!form.queueIntakeEnabled} onChange={(e) => setForm({ ...form, queueIntakeEnabled: e.target.checked })} />
                 Accepting live queue entries
               </label>
             </div>
-          )}
-          <button type="button" className="btn-primary mt-5 w-full" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+          </div>
+          <button type="button" className="btn-primary mt-5 w-full" disabled={mutation.isPending} onClick={saveProfile}>
             {mutation.isPending ? 'Saving…' : 'Save changes'}
           </button>
         </Modal>
       )}
-      <div className="card anim-fade-up overflow-hidden">
-        <div
-          className="h-40 bg-cover bg-center"
-          style={{ backgroundImage: `linear-gradient(90deg, rgba(39,36,58,0.82), rgba(39,36,58,0.18)), url('${salon?.coverImageUrl || salon?.coverUrl || ''}')` }}
-        />
-        <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <div><p className="text-[11px] uppercase text-muted">Salon</p><p className="mt-1 font-heading text-lg font-extrabold">{salon?.name || 'Thryve Salon'}</p></div>
-          <div><p className="text-[11px] uppercase text-muted">Status</p><div className="mt-1"><StatusBadge status={salon?.status} /></div></div>
-          <div><p className="text-[11px] uppercase text-muted">Timezone</p><p className="mt-1 text-sm font-bold">{salon?.timezone || '—'}</p></div>
-          <div><p className="text-[11px] uppercase text-muted">Queue intake</p><p className="mt-1 text-sm font-bold">{salon?.queueIntakeEnabled ? 'Enabled' : 'Paused'}</p></div>
-        </div>
-      </div>
       <Toast message={toast?.message} tone={toast?.tone} onClose={() => setToast(null)} />
     </>
   )
@@ -1564,6 +2147,7 @@ export default function App() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="salon" element={<SalonPage tab="profile" />} />
         <Route path="salon/hours" element={<SalonPage tab="hours" />} />
+        <Route path="salon/qr" element={<SalonPage tab="qr" />} />
         <Route path="salon/queue" element={<SalonPage tab="queue" />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="notifications" element={<DependencyPage title="Notifications" subtitle="Operational alerts and updates" text="Live alerts will appear here once notification delivery is configured." />} />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -14,6 +14,7 @@ import { useAuth } from './AuthContext'
 import { Layout, PageHeader } from './components/Layout'
 import { EmptyState, Modal, Skeleton, StatCard, StatusBadge, Toast } from './components/ui'
 import { BarberWorkspace } from './pages/BarberWorkspace'
+import { ImageUploader } from './components/ImageUploader'
 
 const inr = (v) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v || 0)
@@ -988,7 +989,7 @@ function ServicesPage() {
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(null)
   const [toast, setToast] = useState(null)
-  const [form, setForm] = useState({ name: '', description: '', price: '', estimatedDuration: '30', category: '' })
+  const [form, setForm] = useState({ name: '', description: '', price: '', estimatedDuration: '30', category: '', imageUrl: '', imagePublicId: '' })
 
   const q = useQuery({
     queryKey: ['services-page', salonId, query],
@@ -1027,8 +1028,10 @@ function ServicesPage() {
             price: String(service.price ?? ''),
             estimatedDuration: String(service.estimatedDuration || 30),
             category: service.category || '',
+            imageUrl: service.imageUrl || '',
+            imagePublicId: service.imagePublicId || '',
           }
-        : { name: '', description: '', price: '', estimatedDuration: '30', category: 'Hair' },
+        : { name: '', description: '', price: '', estimatedDuration: '30', category: 'Hair', imageUrl: '', imagePublicId: '' },
     )
   }
 
@@ -1087,7 +1090,7 @@ function ServicesPage() {
             <div key={s.id || s._id} className={`card card-hover anim-fade-up overflow-hidden anim-stagger-${(i % 4) + 1}`}>
               <div
                 className="h-32 bg-cover bg-center"
-                style={{ backgroundImage: `linear-gradient(to top, rgba(28,26,43,0.4), transparent), url('https://images.unsplash.com/photo-${images[i % 3]}?auto=format&fit=crop&w=700&q=78')` }}
+                style={{ backgroundImage: `linear-gradient(to top, rgba(28,26,43,0.4), transparent), url('${s.imageUrl || `https://images.unsplash.com/photo-${images[i % 3]}?auto=format&fit=crop&w=700&q=78`}')` }}
               />
               <div className="p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -1140,6 +1143,17 @@ function ServicesPage() {
             <div className="md:col-span-2">
               <label className="label">Description (optional)</label>
               <textarea className="input h-20 py-2.5" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </div>
+            <div className="md:col-span-2">
+              <ImageUploader
+                salonId={salonId}
+                resourceType="service"
+                entityId={editing?.id || editing?._id}
+                value={form.imageUrl}
+                aspect="aspect-[16/7]"
+                label="Service image"
+                onChange={(url, publicId) => setForm((current) => ({ ...current, imageUrl: url, imagePublicId: publicId }))}
+              />
             </div>
           </div>
           <button
@@ -1363,6 +1377,10 @@ function SalonPage({ tab = 'profile' }) {
       timezone: salon?.timezone || 'Asia/Kolkata',
       contactEmail: salon?.contactEmail || '',
       phone: salon?.phone || '',
+      logoUrl: salon?.logoUrl || '',
+      logoPublicId: salon?.logoPublicId || '',
+      coverImageUrl: salon?.coverImageUrl || '',
+      coverImagePublicId: salon?.coverImagePublicId || '',
       queueIntakeEnabled: !!salon?.queueIntakeEnabled,
       operatingHours: Object.fromEntries(
         ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day) => [
@@ -1402,6 +1420,23 @@ function SalonPage({ tab = 'profile' }) {
           ) : (
             <div className="space-y-3">
               <div className="grid gap-3 md:grid-cols-2">
+                <div className="md:col-span-2 grid gap-3 md:grid-cols-2">
+                  <ImageUploader
+                    salonId={salonId}
+                    resourceType="salon-logo"
+                    value={form.logoUrl}
+                    aspect="aspect-square"
+                    label="Salon logo"
+                    onChange={(url, publicId) => setForm((current) => ({ ...current, logoUrl: url, logoPublicId: publicId }))}
+                  />
+                  <ImageUploader
+                    salonId={salonId}
+                    resourceType="salon-cover"
+                    value={form.coverImageUrl}
+                    label="Cover image"
+                    onChange={(url, publicId) => setForm((current) => ({ ...current, coverImageUrl: url, coverImagePublicId: publicId }))}
+                  />
+                </div>
                 <div>
                   <label className="label">Salon name</label>
                   <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -1433,7 +1468,7 @@ function SalonPage({ tab = 'profile' }) {
       <div className="card anim-fade-up overflow-hidden">
         <div
           className="h-40 bg-cover bg-center"
-          style={{ backgroundImage: "linear-gradient(90deg, rgba(39,36,58,0.82), rgba(39,36,58,0.18)), url('https://images.unsplash.com/photo-1633681926022-84c23e8cb2e9?auto=format&fit=crop&w=1200&q=80')" }}
+          style={{ backgroundImage: `linear-gradient(90deg, rgba(39,36,58,0.82), rgba(39,36,58,0.18)), url('${salon?.coverImageUrl || salon?.coverUrl || ''}')` }}
         />
         <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <div><p className="text-[11px] uppercase text-muted">Salon</p><p className="mt-1 font-heading text-lg font-extrabold">{salon?.name || 'Thryve Salon'}</p></div>

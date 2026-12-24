@@ -3,7 +3,7 @@ import { api, unwrap } from '../api'
 const MAX_BYTES = 5 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/avif']
 
-export async function uploadSalonImage({ salonId, resourceType, file, entityId }) {
+export async function uploadSalonImage({ salonId, resourceType, file, entityId, onProgress }) {
   if (!file) throw new Error('No file selected')
   if (!ALLOWED_TYPES.includes(file.type)) {
     throw new Error('Only JPEG, PNG, WebP, or AVIF images are allowed')
@@ -29,14 +29,25 @@ export async function uploadSalonImage({ salonId, resourceType, file, entityId }
   formData.append('folder', sig.folder)
   formData.append('allowed_formats', sig.allowedFormats.join(','))
 
-  const response = await fetch(sig.uploadUrl, { method: 'POST', body: formData })
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}))
-    throw new Error(err?.error?.message || 'Image upload failed')
-  }
-  const uploaded = await response.json()
-  return {
-    url: uploaded.secure_url,
-    publicId: uploaded.public_id,
-  }
+  return await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', sig.uploadUrl)
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(Math.max(1, Math.round((event.loaded / event.total) * 100)))
+    }
+    xhr.onload = () => {
+      try {
+        const uploaded = JSON.parse(xhr.responseText)
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve({ url: uploaded.secure_url, publicId: uploaded.public_id })
+        } else {
+          reject(new Error(uploaded?.error?.message || 'Image upload failed'))
+        }
+      } catch {
+        reject(new Error('Image upload failed'))
+      }
+    }
+    xhr.onerror = () => reject(new Error('Unable to connect to the image uploader'))
+    xhr.send(formData)
+  })
 }

@@ -30,7 +30,9 @@ export function AuthProvider({ children }) {
     const response = await api.post('/auth/login', { email, password })
     const tokens = unwrap(response)
     localStorage.setItem('thryve_access_token', tokens.accessToken)
-    localStorage.removeItem('thryve_refresh_token')
+    if (tokens.refreshToken) {
+      localStorage.setItem('thryve_refresh_token', tokens.refreshToken)
+    }
     const me = await api.get('/auth/me')
     const data = unwrap(me)
     setSession(data)

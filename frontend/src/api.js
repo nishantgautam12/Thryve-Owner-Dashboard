@@ -28,17 +28,19 @@ api.interceptors.response.use(
     config._retry = true
     try {
       if (!refreshRequest) {
-        const legacyRefresh = localStorage.getItem('thryve_refresh_token')
+        const storedRefresh = localStorage.getItem('thryve_refresh_token')
         refreshRequest = axios
           .post(
             `${baseURL.replace(/\/+$/, '')}/auth/refresh`,
-            legacyRefresh ? { refreshToken: legacyRefresh } : {},
+            storedRefresh ? { refreshToken: storedRefresh } : {},
             { withCredentials: true },
           )
           .then((response) => {
             const tokens = response.data?.data ?? response.data
             localStorage.setItem('thryve_access_token', tokens.accessToken)
-            localStorage.removeItem('thryve_refresh_token')
+            if (tokens.refreshToken) {
+              localStorage.setItem('thryve_refresh_token', tokens.refreshToken)
+            }
             return tokens
           })
           .finally(() => {

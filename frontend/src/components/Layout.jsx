@@ -58,19 +58,20 @@ export function Layout({ children, role = 'OWNER' }) {
           collapsed ? 'w-[80px]' : 'w-[244px]'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
-        <div className="flex h-[68px] items-center gap-3 border-b border-white/10 px-4">
-          <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-[0_6px_16px_-4px_rgba(98,91,145,0.5)]">
-            <img src="/thryve-logo.png" alt="Thryve" className="h-full w-full object-contain" />
+        <div className={`relative flex h-[68px] items-center border-b border-white/10 px-4 ${collapsed ? 'justify-center' : ''}`}>
+          <div className={`flex min-w-0 flex-col items-center ${collapsed ? '' : 'pr-6'}`}>
+            <img
+              src="/thryve-logo.png"
+              alt="Thryve"
+              className={`${collapsed ? 'h-6 w-[58px]' : 'h-11 w-[132px]'} object-cover [object-position:center_55%] invert mix-blend-screen`}
+            />
+            {!collapsed && (
+              <div className="mt-[-3px] text-[9px] font-semibold tracking-[0.2em] text-softlavender/80">{badgeText}</div>
+            )}
           </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <div className="font-heading text-base font-extrabold leading-none tracking-tight">THRYVE</div>
-              <div className="mt-1 text-[9px] font-semibold tracking-[0.2em] text-softlavender/80">{badgeText}</div>
-            </div>
-          )}
           <button
             type="button"
-            className="ml-auto rounded-lg p-1 text-softlavender hover:bg-white/10 lg:hidden"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-softlavender hover:bg-white/10 lg:hidden"
             onClick={() => setMobileOpen(false)}
           >
             <X size={19} />

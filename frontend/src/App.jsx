@@ -114,14 +114,13 @@ function LoginPage() {
           backgroundPosition: 'center',
         }}
       >
-        <div className="anim-fade-up absolute left-10 top-9 flex items-center gap-3 text-white">
-          <div className="grid h-10 w-10 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-lg">
-            <img src="/thryve-logo.png" alt="Thryve" className="h-full w-full object-contain" />
-          </div>
-          <div>
-            <div className="font-heading text-xl font-extrabold leading-none">THRYVE</div>
-            <div className="mt-1 text-[10px] tracking-[0.2em] text-softlavender">SALON WORKSPACE</div>
-          </div>
+        <div className="anim-fade-up absolute left-10 top-9 flex flex-col items-start text-white">
+          <img
+            src="/thryve-logo.png"
+            alt="Thryve"
+            className="h-14 w-[168px] object-cover [object-position:center_55%] invert mix-blend-screen"
+          />
+          <div className="mt-[-4px] text-[10px] tracking-[0.2em] text-softlavender">SALON WORKSPACE</div>
         </div>
         <div className="anim-fade-up anim-stagger-2 absolute bottom-12 left-10 max-w-md text-white">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-softlavender backdrop-blur">
@@ -139,7 +138,7 @@ function LoginPage() {
 
       <div className="flex items-center justify-center p-6">
         <div className="anim-scale-in w-full max-w-[380px] rounded-3xl border border-border/80 bg-white p-7 shadow-[0_20px_50px_-20px_rgba(39,36,58,0.18)]">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-indigo">Thryve Workspace</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-indigo">SALON WORKSPACE</p>
           <h1 className="mt-1.5 font-heading text-3xl font-extrabold text-midnight">Welcome back</h1>
           <p className="mt-1.5 text-sm text-muted">Sign in as a Salon Owner or Barber.</p>
           <form onSubmit={submit} className="mt-6 space-y-4">

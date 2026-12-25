@@ -39,6 +39,15 @@ export async function uploadSalonImage({ salonId, resourceType, file, entityId, 
       try {
         const uploaded = JSON.parse(xhr.responseText)
         if (xhr.status >= 200 && xhr.status < 300) {
+          if (
+            typeof uploaded.secure_url !== 'string' ||
+            !uploaded.secure_url.startsWith('https://') ||
+            typeof uploaded.public_id !== 'string' ||
+            !uploaded.public_id
+          ) {
+            reject(new Error('Cloudinary returned an incomplete upload response'))
+            return
+          }
           resolve({ url: uploaded.secure_url, publicId: uploaded.public_id })
         } else {
           reject(new Error(uploaded?.error?.message || 'Image upload failed'))

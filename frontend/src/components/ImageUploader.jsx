@@ -12,16 +12,29 @@ export function ImageUploader({
   label = 'Upload image',
 }) {
   const inputRef = useRef(null)
-  const [preview, setPreview] = useState(value || '')
+  const [previewSelection, setPreviewSelection] = useState(null)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [uploading, setUploading] = useState(false)
+  const previewUrl = useRef(null)
+  const preview = previewSelection?.value === value ? previewSelection.url : value || ''
 
-  useEffect(() => setPreview(value || ''), [value])
+  useEffect(() => {
+    if (previewUrl.current && previewSelection?.value !== value) {
+      URL.revokeObjectURL(previewUrl.current)
+      previewUrl.current = null
+    }
+  }, [previewSelection, value])
+
+  useEffect(() => () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+  }, [])
 
   const choose = async (file) => {
     if (!file) return
     setError('')
+    setSuccess('')
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) {
       setError('Only JPEG, PNG, WebP, or AVIF images are allowed.')
       return
@@ -30,27 +43,34 @@ export function ImageUploader({
       setError('Image must be 5 MB or smaller.')
       return
     }
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
     const localPreview = URL.createObjectURL(file)
-    setPreview(localPreview)
+    previewUrl.current = localPreview
+    setPreviewSelection({ value, url: localPreview })
     setUploading(true)
     setProgress(8)
     try {
       const uploaded = await uploadSalonImage({ salonId, resourceType, entityId, file, onProgress: setProgress })
-      setPreview(uploaded.url)
+      setPreviewSelection({ value: uploaded.url, url: uploaded.url })
       onChange?.(uploaded.url, uploaded.publicId)
       setProgress(100)
+      setSuccess('Image uploaded. Save changes to apply it.')
     } catch (caught) {
-      setPreview(value || '')
+      setPreviewSelection(null)
       setError(caught instanceof Error ? caught.message : 'Image upload failed.')
     } finally {
       setUploading(false)
       URL.revokeObjectURL(localPreview)
+      if (previewUrl.current === localPreview) previewUrl.current = null
     }
   }
 
   const remove = () => {
-    setPreview('')
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    previewUrl.current = null
+    setPreviewSelection({ value, url: '' })
     setError('')
+    setSuccess('')
     onChange?.('', '')
   }
 
@@ -94,7 +114,8 @@ export function ImageUploader({
       </div>
       {uploading && <p className="text-xs font-semibold text-indigo">Uploading… {progress}%</p>}
       {error && <p className="text-xs font-semibold text-error">{error}</p>}
-      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" onChange={(event) => void choose(event.target.files?.[0])} />
+      {success && <p className="text-xs font-semibold text-green-700" role="status">{success}</p>}
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void choose(file) }} />
     </div>
   )
 }

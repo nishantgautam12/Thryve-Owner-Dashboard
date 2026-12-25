@@ -393,10 +393,11 @@ function OwnerOverview() {
                     #{v.tokenNumber}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-midnight">
-                      {(v.services || []).map((s) => s.name).join(', ') || 'Walk-in visit'}
+                    <p className="truncate text-xs font-bold text-midnight">{v.customerName || 'Walk-in Customer'}</p>
+                    <p className="truncate text-[10px] text-muted">
+                      {(v.services || []).map((s) => s.name).join(' · ') || 'No services selected'}
+                      {' · '}{inr(v.serviceTotal)}
                     </p>
-                    <p className="text-[10px] text-muted">{v.source} · {inr(v.serviceTotal)}</p>
                   </div>
                   <StatusBadge status={v.status} />
                 </Link>
@@ -552,6 +553,7 @@ function OwnerQueue() {
       const q = search.trim().toLowerCase()
       const matchSearch = !q ||
         String(v.tokenNumber).includes(q) ||
+        (v.customerName || '').toLowerCase().includes(q) ||
         (v.services || []).some((s) => s.name?.toLowerCase().includes(q))
       return matchStatus && matchSearch
     })
@@ -607,7 +609,7 @@ function OwnerQueue() {
             <Search size={14} className="text-muted" />
             <input
               className="h-9 w-44 bg-transparent px-2 text-xs outline-none"
-              placeholder="Search token or service"
+              placeholder="Search customer, token or service"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -629,14 +631,18 @@ function OwnerQueue() {
                   className="flex w-full cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-pale/60 md:px-5"
                 >
                   <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-pale to-cloud font-heading text-sm font-extrabold text-indigo">
-                    #{v.tokenNumber}
+                    #{String(v.tokenNumber).padStart(2, '0')}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-midnight">
-                      {(v.services || []).map((s) => s.name).join(', ') || v.customerSnapshot?.name || 'Visit'}
+                      {v.customerName || 'Walk-in Customer'}
+                    </p>
+                    <p className="truncate text-xs font-medium text-charcoal">
+                      {(v.services || []).map((s) => s.name).join(' · ') || 'No services selected'}
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted">
-                      {v.source || 'Walk-in'} · {inr(v.serviceTotal)} · {v.createdAt ? new Date(v.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                      {inr(v.serviceTotal)} · Joined {v.createdAt ? new Date(v.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'time unavailable'}
+                      {v.assignedBarberName ? ` · ${v.assignedBarberName}` : ''}
                     </p>
                   </div>
                   <StatusBadge status={v.status} />

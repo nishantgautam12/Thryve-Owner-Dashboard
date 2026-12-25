@@ -59,8 +59,8 @@ export function Layout({ children, role = 'OWNER' }) {
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         <div className="flex h-[68px] items-center gap-3 border-b border-white/10 px-4">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo to-darkindigo text-sm font-extrabold shadow-[0_6px_16px_-4px_rgba(98,91,145,0.7)]">
-            T
+          <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-[0_6px_16px_-4px_rgba(98,91,145,0.5)]">
+            <img src="/thryve-logo.png" alt="Thryve" className="h-full w-full object-contain" />
           </div>
           {!collapsed && (
             <div className="min-w-0">

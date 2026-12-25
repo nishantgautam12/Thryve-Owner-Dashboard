@@ -115,7 +115,9 @@ function LoginPage() {
         }}
       >
         <div className="anim-fade-up absolute left-10 top-9 flex items-center gap-3 text-white">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo font-heading text-base font-extrabold shadow-lg">T</div>
+          <div className="grid h-10 w-10 place-items-center overflow-hidden rounded-xl bg-white p-0.5 shadow-lg">
+            <img src="/thryve-logo.png" alt="Thryve" className="h-full w-full object-contain" />
+          </div>
           <div>
             <div className="font-heading text-xl font-extrabold leading-none">THRYVE</div>
             <div className="mt-1 text-[10px] tracking-[0.2em] text-softlavender">SALON WORKSPACE</div>

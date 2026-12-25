@@ -138,7 +138,7 @@ export function Layout({ children, role = 'OWNER' }) {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
-            <NotificationBell />
+            <NotificationBell role={role} />
             <div className="relative">
               <button
                 type="button"

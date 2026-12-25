@@ -795,6 +795,9 @@ function StaffPage() {
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState(null)
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '', phone: '' })
+  const [editing, setEditing] = useState(null)
+  const [editForm, setEditForm] = useState({ email: '', firstName: '', lastName: '', phone: '', password: '' })
+  const [removing, setRemoving] = useState(null)
   const [attachForm, setAttachForm] = useState({ userId: '', role: 'BARBER' })
 
   const q = useQuery({
@@ -834,6 +837,51 @@ function StaffPage() {
     },
     onError: (e) => setToast({ message: e.response?.data?.error?.message || 'Unable to update status.', tone: 'error' }),
   })
+  const updateProfile = useMutation({
+    mutationFn: () =>
+      api.patch(`/salons/${salonId}/memberships/${editing.id || editing._id}/profile`, {
+        email: editForm.email.trim(),
+        firstName: editForm.firstName.trim(),
+        lastName: editForm.lastName.trim(),
+        phone: editForm.phone.trim(),
+        ...(editForm.password ? { password: editForm.password } : {}),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['memberships', salonId] })
+      setEditing(null)
+      setToast({ message: 'Barber profile updated. Credential changes require signing in again.', tone: 'success' })
+    },
+    onError: (e) => setToast({ message: e.response?.data?.error?.message || 'Unable to update barber profile.', tone: 'error' }),
+  })
+  const remove = useMutation({
+    mutationFn: (m) => api.delete(`/salons/${salonId}/memberships/${m.id || m._id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['memberships', salonId] })
+      setRemoving(null)
+      setToast({ message: 'Barber removed from this salon. Their account and history remain.', tone: 'success' })
+    },
+    onError: (e) => setToast({ message: e.response?.data?.error?.message || 'Unable to remove barber.', tone: 'error' }),
+  })
+
+  const openEdit = (membership) => {
+    const user = membership.userId || membership.user || {}
+    setEditing(membership)
+    setEditForm({
+      email: user.email || '',
+      firstName: user.firstName || '',
+      lastName: user.lastName || '',
+      phone: user.phone || '',
+      password: '',
+    })
+  }
+  const currentEditingUser = editing ? (editing.userId || editing.user || {}) : {}
+  const hasEditChanges = Boolean(editing && (
+    editForm.email.trim().toLowerCase() !== (currentEditingUser.email || '').toLowerCase() ||
+    editForm.firstName.trim() !== (currentEditingUser.firstName || '') ||
+    editForm.lastName.trim() !== (currentEditingUser.lastName || '') ||
+    editForm.phone.trim() !== (currentEditingUser.phone || '') ||
+    editForm.password
+  ))
 
   const filtered = (q.data || []).filter((m) => {
     const u = m.userId || m.user || {}
@@ -903,15 +951,33 @@ function StaffPage() {
                     <td className="px-5 py-3.5"><StatusBadge status={m.status} /></td>
                     <td className="px-5 py-3.5 text-right">
                       {isBarber ? (
-                        <button
-                          type="button"
-                          className="btn-secondary h-8 px-3 text-xs"
-                          disabled={toggle.isPending || m.hasActiveVisit}
-                          title={m.hasActiveVisit ? 'Complete active visit first' : 'Toggle barber status'}
-                          onClick={() => toggle.mutate(m)}
-                        >
-                          {m.status === 'ACTIVE' ? 'Set Inactive' : 'Activate'}
-                        </button>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            className="btn-secondary h-8 px-3 text-xs"
+                            onClick={() => openEdit(m)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary h-8 px-3 text-xs"
+                            disabled={toggle.isPending || m.hasActiveVisit}
+                            title={m.hasActiveVisit ? 'Complete active visit first' : 'Toggle barber status'}
+                            onClick={() => toggle.mutate(m)}
+                          >
+                            {m.status === 'ACTIVE' ? 'Set Inactive' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-danger h-8 px-3 text-xs"
+                            disabled={remove.isPending || m.hasActiveVisit}
+                            title={m.hasActiveVisit ? 'Complete active visit first' : 'Remove this barber from the salon'}
+                            onClick={() => setRemoving(m)}
+                          >
+                            Remove
+                          </button>
+                        </div>
                       ) : (
                         <span className="text-xs text-muted">Primary owner</span>
                       )}
@@ -985,6 +1051,93 @@ function StaffPage() {
               onClick={() => attach.mutate()}
             >
               {attach.isPending ? 'Attaching…' : 'Attach User'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {editing && (
+        <Modal
+          title="Edit barber profile"
+          subtitle="Changes to email or password sign the barber out of active sessions."
+          onClose={() => setEditing(null)}
+        >
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <label className="label">First name</label>
+              <input className="input" value={editForm.firstName} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Last name</label>
+              <input className="input" value={editForm.lastName} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })} />
+            </div>
+            <div className="md:col-span-2">
+              <label className="label">Email address</label>
+              <input className="input" type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+            </div>
+            <div className="md:col-span-2">
+              <label className="label">Phone (optional)</label>
+              <input className="input" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+            </div>
+            <div className="md:col-span-2">
+              <label className="label">Set a new password (optional)</label>
+              <input
+                className="input"
+                type="password"
+                minLength={8}
+                maxLength={256}
+                autoComplete="new-password"
+                placeholder={editing.hasActiveVisit ? 'Unavailable during an active visit' : 'Leave blank to keep the current password'}
+                value={editForm.password}
+                disabled={editing.hasActiveVisit}
+                onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+              />
+              {editForm.password && editForm.password.length < 8 && (
+                <p className="mt-1 text-xs text-error">Password must be at least 8 characters.</p>
+              )}
+            </div>
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={
+                updateProfile.isPending ||
+                !hasEditChanges ||
+                !editForm.email.trim() ||
+                !editForm.firstName.trim() ||
+                !editForm.lastName.trim() ||
+                (editForm.password !== '' && editForm.password.length < 8)
+              }
+              onClick={() => updateProfile.mutate()}
+            >
+              {updateProfile.isPending ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {removing && (
+        <Modal
+          title="Remove barber from salon?"
+          subtitle="This ends their access to this salon. Their account and visit history are kept."
+          onClose={() => setRemoving(null)}
+          maxWidth="max-w-md"
+        >
+          <p className="text-sm text-muted">
+            Remove {(removing.userId || removing.user || {}).firstName || 'this barber'} from your team?
+            You can attach their account again later.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setRemoving(null)}>Cancel</button>
+            <button
+              type="button"
+              className="btn-danger"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(removing)}
+            >
+              {remove.isPending ? 'Removing…' : 'Remove barber'}
             </button>
           </div>
         </Modal>

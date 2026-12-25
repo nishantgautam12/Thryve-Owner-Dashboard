@@ -116,11 +116,11 @@ function LoginPage() {
       >
         <div className="anim-fade-up absolute left-10 top-9 flex flex-col items-start text-white">
           <img
-            src="/thryve-logo.png"
+            src="/thryve-wordmark.png"
             alt="Thryve"
-            className="h-14 w-[168px] object-cover [object-position:center_55%] invert mix-blend-screen"
+            className="h-[77px] w-[168px] object-contain brightness-0 invert"
           />
-          <div className="mt-[-4px] text-[10px] tracking-[0.2em] text-softlavender">SALON WORKSPACE</div>
+          <div className="mt-[-8px] text-[10px] tracking-[0.2em] text-softlavender">SALON WORKSPACE</div>
         </div>
         <div className="anim-fade-up anim-stagger-2 absolute bottom-12 left-10 max-w-md text-white">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-softlavender backdrop-blur">

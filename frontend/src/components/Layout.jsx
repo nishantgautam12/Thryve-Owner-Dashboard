@@ -61,9 +61,9 @@ export function Layout({ children, role = 'OWNER' }) {
         <div className={`relative flex h-[68px] items-center border-b border-white/10 px-4 ${collapsed ? 'justify-center' : ''}`}>
           <div className={`flex min-w-0 flex-col items-center ${collapsed ? '' : 'pr-6'}`}>
             <img
-              src="/thryve-logo.png"
+              src="/thryve-wordmark.png"
               alt="Thryve"
-              className={`${collapsed ? 'h-6 w-[58px]' : 'h-11 w-[132px]'} object-cover [object-position:center_55%] invert mix-blend-screen`}
+              className={`${collapsed ? 'h-[26px] w-[58px]' : 'h-[56px] w-[124px]'} object-contain brightness-0 invert`}
             />
             {!collapsed && (
               <div className="mt-[-3px] text-[9px] font-semibold tracking-[0.2em] text-softlavender/80">{badgeText}</div>
